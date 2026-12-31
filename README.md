@@ -146,7 +146,19 @@ This site is intentionally static with local editable files (no fake login or si
 
 ## Deployment Instructions
 
-### Option A: Deploy to Vercel
+### Option A: Deploy to Render (Recommended — Free Static Site)
+This repo includes [`render.yaml`](render.yaml) ready for one-click deployment on Render:
+
+1. Go to [dashboard.render.com](https://dashboard.render.com) and sign in with GitHub.
+2. Click **New +** → **Blueprint** (or **Static Site**).
+3. Select the repository **`aabidsyed07/sanatraders`**.
+4. If choosing **Static Site** manually, use these settings:
+   - **Branch:** `main`
+   - **Build Command:** `npm install && npm run build`
+   - **Publish Directory:** `dist`
+5. Click **Deploy Static Site**. Render will build and give you a live `https://*.onrender.com` URL.
+
+### Option B: Deploy to Vercel
 1. Push this project folder to a GitHub / GitLab / Bitbucket repository.
 2. Go to [vercel.com](https://vercel.com) → **Add New Project** → import your repository.
 3. Vercel automatically detects **Vite**:
@@ -154,7 +166,7 @@ This site is intentionally static with local editable files (no fake login or si
    - **Output Directory**: `dist`
 4. Click **Deploy**.
 
-### Option B: Deploy to Netlify
+### Option C: Deploy to Netlify
 1. Push this project folder to a Git repository (or run `npm run build` and drag-and-drop the generated `dist/` folder in Netlify Drop).
 2. In Netlify → **Add new site** → **Import an existing project**:
    - **Build command**: `npm run build`
