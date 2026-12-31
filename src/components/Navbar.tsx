@@ -3,6 +3,7 @@ import {
   Menu,
   MessageCircle,
   Phone,
+  Search,
   ShoppingCart,
   X,
 } from 'lucide-react';
@@ -16,6 +17,7 @@ interface NavbarProps {
   onNavigate: (route: PageRoute) => void;
   onQuoteClick: () => void;
   onWhatsAppClick: (title: string, message: string) => void;
+  onSearch?: (query: string) => void;
 }
 
 const NAV_ITEMS: Array<{ label: string; route: PageRoute }> = [
@@ -32,11 +34,21 @@ export function Navbar({
   onNavigate,
   onQuoteClick,
   onWhatsAppClick,
+  onSearch,
 }: NavbarProps) {
   const { business, cartCount, setIsCartOpen } = useStore();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [headerQuery, setHeaderQuery] = useState('');
   const hasPhone = business.phoneNumber.replace(/\D/g, '').length >= 10;
+
+  const submitSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (onSearch) {
+      onSearch(headerQuery.trim());
+    }
+    setMobileOpen(false);
+  };
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 20);
@@ -104,7 +116,7 @@ export function Navbar({
       </div>
 
       {/* Main Navigation */}
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 h-18 flex items-center justify-between gap-4">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 h-18 flex items-center justify-between gap-3 sm:gap-4">
         <a
           href="#/home"
           onClick={(e) => {
@@ -117,7 +129,32 @@ export function Navbar({
           <Logo variant="light" />
         </a>
 
-        <nav className="hidden lg:flex items-center gap-1" aria-label="Primary navigation">
+        {/* Marketplace-style Search Bar (Desktop) */}
+        {onSearch && (
+          <form
+            onSubmit={submitSearch}
+            className="hidden md:flex flex-1 max-w-md items-center rounded-md overflow-hidden bg-white shadow-inner focus-within:ring-2 focus-within:ring-amber-400"
+            role="search"
+          >
+            <input
+              type="search"
+              value={headerQuery}
+              onChange={(e) => setHeaderQuery(e.target.value)}
+              placeholder="Search sheets, GI, Galvalume, purlins..."
+              aria-label="Search roofing products"
+              className="flex-1 bg-white px-3.5 py-2 text-sm text-[#0f1419] placeholder:text-slate-400 focus:outline-none"
+            />
+            <button
+              type="submit"
+              aria-label="Search"
+              className="bg-amber-500 px-3.5 py-2 text-[#0f1419] hover:bg-amber-400 transition-colors cursor-pointer"
+            >
+              <Search className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </form>
+        )}
+
+        <nav className="hidden xl:flex items-center gap-0.5" aria-label="Primary navigation">
           {NAV_ITEMS.map((item) => {
             const active = currentRoute === item.route;
             return (
@@ -171,7 +208,7 @@ export function Navbar({
           <button
             type="button"
             onClick={onQuoteClick}
-            className="hidden lg:inline-flex items-center justify-center rounded-md bg-amber-500 px-4 py-2.5 text-sm font-semibold text-[#0f1419] hover:bg-amber-400 active:bg-amber-600 transition-colors cursor-pointer"
+            className="hidden xl:inline-flex items-center justify-center rounded-md bg-amber-500 px-4 py-2.5 text-sm font-semibold text-[#0f1419] hover:bg-amber-400 active:bg-amber-600 transition-colors cursor-pointer"
           >
             Get a Free Quote
           </button>
@@ -180,7 +217,7 @@ export function Navbar({
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
-            className="lg:hidden inline-flex items-center justify-center rounded-md p-2 text-slate-200 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+            className="xl:hidden inline-flex items-center justify-center rounded-md p-2 text-slate-200 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileOpen}
             aria-controls="mobile-nav"
@@ -194,8 +231,31 @@ export function Navbar({
       {mobileOpen && (
         <div
           id="mobile-nav"
-          className="lg:hidden border-t border-white/10 bg-[#121820] px-4 pt-3 pb-5 shadow-2xl"
+          className="xl:hidden border-t border-white/10 bg-[#121820] px-4 pt-3 pb-5 shadow-2xl"
         >
+          {onSearch && (
+            <form
+              onSubmit={submitSearch}
+              className="mb-3 flex md:hidden items-center rounded-md overflow-hidden bg-white"
+              role="search"
+            >
+              <input
+                type="search"
+                value={headerQuery}
+                onChange={(e) => setHeaderQuery(e.target.value)}
+                placeholder="Search products..."
+                aria-label="Search roofing products"
+                className="flex-1 bg-white px-3 py-2 text-sm text-[#0f1419] placeholder:text-slate-400 focus:outline-none"
+              />
+              <button
+                type="submit"
+                aria-label="Search"
+                className="bg-amber-500 px-3 py-2 text-[#0f1419]"
+              >
+                <Search className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </form>
+          )}
           <nav className="flex flex-col gap-1" aria-label="Mobile navigation">
             {NAV_ITEMS.map((item) => {
               const active = currentRoute === item.route;

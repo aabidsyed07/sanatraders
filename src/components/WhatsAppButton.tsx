@@ -18,7 +18,7 @@ export function WhatsAppButton({ onOpenModal }: WhatsAppButtonProps) {
       type="button"
       onClick={() => onOpenModal('WhatsApp Enquiry', buildGeneralEnquiryMessage())}
       aria-label={`Chat with ${business.name} on WhatsApp`}
-      className="fixed bottom-5 right-5 z-40 group inline-flex items-center gap-2.5 rounded-full bg-[#16A34A] px-4 py-3.5 text-white shadow-xl shadow-black/30 hover:bg-[#15803D] transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
+      className="hidden lg:inline-flex fixed bottom-5 right-5 z-40 group items-center gap-2.5 rounded-full bg-[#16A34A] px-4 py-3.5 text-white shadow-xl shadow-black/30 hover:bg-[#15803D] transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
     >
       <MessageCircle className="h-6 w-6 shrink-0" aria-hidden="true" />
       <span className="hidden sm:inline text-sm font-semibold pr-1">

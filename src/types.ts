@@ -5,6 +5,7 @@ export type PageRoute =
   | 'shed-solutions'
   | 'gallery'
   | 'contact'
+  | 'privacy'
   | 'owner';
 
 export interface ProductSpec {

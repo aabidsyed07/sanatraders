@@ -48,6 +48,12 @@ export interface BusinessConfig {
   justdialUrl: string;
   /** Notice shown regarding supply scope. */
   supplyScopeNote: string;
+  /** Default WhatsApp enquiry message template (editable by owner). Use {product} for product name. */
+  whatsappMessageTemplate: string;
+  /** Custom privacy & security policy text (editable by owner). */
+  privacyPolicyText: string;
+  /** Owner contact note for customer queries. */
+  securityNote: string;
 }
 
 export const BUSINESS: BusinessConfig = {
@@ -89,6 +95,12 @@ export const BUSINESS: BusinessConfig = {
     'https://www.justdial.com/Chilakaluripeta/Sana-Steel-Traders-Beside-Rtc-Bustand-Cr-Colony/9999P8646-8646-170929000751-G8N3_BZDET',
   supplyScopeNote:
     'Product availability, thicknesses, finishes, and quotations are subject to confirmation. Please contact us directly to confirm current stock.',
+  whatsappMessageTemplate:
+    'Hello {business}, I am interested in {product}. Please share the price, availability, and details.',
+  securityNote:
+    'We never ask for card numbers, UPI PINs, or OTPs on this website. Orders are placed as requests and confirmed directly with Sana Steel Traders.',
+  privacyPolicyText:
+    'Sana Steel Traders respects your privacy. Information submitted through our order or enquiry forms (name, phone number, delivery location, and item requirements) is used solely to respond to your enquiry, prepare quotations, and coordinate your order. We do not sell or share customer contact details with third parties. Customers can only submit orders and cannot view other customers’ order details.',
 };
 
 /** Helper to check whether a real WhatsApp number has been configured. */

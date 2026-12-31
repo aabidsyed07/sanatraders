@@ -7,7 +7,8 @@ import {
   Info,
   X,
 } from 'lucide-react';
-import { GALLERY_CATEGORIES, GALLERY_ITEMS } from '../data/gallery';
+import { GALLERY_CATEGORIES } from '../data/gallery';
+import { useStore } from '../store/StoreContext';
 import { SmartImage } from './SmartImage';
 
 interface GalleryProps {
@@ -16,14 +17,15 @@ interface GalleryProps {
 }
 
 export function Gallery({ compact = false, onViewFullGallery }: GalleryProps) {
+  const { gallery } = useStore();
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   const visibleItems = useMemo(() => {
-    if (compact) return GALLERY_ITEMS.slice(0, 6);
-    if (selectedCategory === 'All') return GALLERY_ITEMS;
-    return GALLERY_ITEMS.filter((item) => item.category === selectedCategory);
-  }, [compact, selectedCategory]);
+    if (compact) return gallery.slice(0, 6);
+    if (selectedCategory === 'All') return gallery;
+    return gallery.filter((item) => item.category === selectedCategory);
+  }, [compact, gallery, selectedCategory]);
 
   const goPrev = useCallback(() => {
     setLightboxIndex((prev) => {

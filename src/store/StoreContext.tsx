@@ -9,11 +9,13 @@ import {
 } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { BUSINESS, type BusinessConfig } from '../data/business';
+import { GALLERY_ITEMS } from '../data/gallery';
 import { PRODUCTS, formatINR } from '../data/products';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type {
   CartItem,
   CustomerOrder,
+  GalleryItem,
   OrderLineItem,
   OrderStatus,
   ProductItem,
@@ -22,6 +24,7 @@ import type {
 
 const STORAGE_KEYS = {
   products: 'sst_products_v1',
+  gallery: 'sst_gallery_v1',
   orders: 'sst_orders_v1',
   cart: 'sst_cart_v1',
   business: 'sst_business_v1',
@@ -242,8 +245,43 @@ export function buildOrderWhatsAppMessage(
     .join('\n');
 }
 
+interface DbGalleryRow {
+  id: string;
+  title: string;
+  category: GalleryItem['category'];
+  caption: string;
+  image: string;
+  image_alt: string;
+  is_placeholder: boolean;
+}
+
+function fromDbGallery(row: DbGalleryRow): GalleryItem {
+  return {
+    id: row.id,
+    title: row.title,
+    category: row.category || 'Roofing Sheets',
+    caption: row.caption ?? '',
+    image: row.image,
+    imageAlt: row.image_alt || row.title,
+    isPlaceholder: Boolean(row.is_placeholder),
+  };
+}
+
+function toDbGallery(item: GalleryItem): DbGalleryRow {
+  return {
+    id: item.id,
+    title: item.title,
+    category: item.category,
+    caption: item.caption,
+    image: item.image,
+    image_alt: item.imageAlt,
+    is_placeholder: Boolean(item.isPlaceholder),
+  };
+}
+
 interface StoreContextValue {
   products: ProductItem[];
+  gallery: GalleryItem[];
   categories: string[];
   orders: CustomerOrder[];
   cart: CartItem[];
@@ -262,6 +300,7 @@ interface StoreContextValue {
   session: Session | null;
   signInOwner: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
   signOutOwner: () => Promise<void>;
+  changeOwnerPassword: (newPassword: string) => Promise<{ ok: boolean; error?: string }>;
   refreshCloudData: () => Promise<void>;
 
   // Cart & Order actions (Customer)
@@ -281,6 +320,10 @@ interface StoreContextValue {
   updateProduct: (id: string, updates: Partial<Omit<ProductItem, 'id'>>) => Promise<void>;
   deleteProduct: (id: string) => Promise<void>;
 
+  // Gallery management actions (Owner)
+  addGalleryItem: (item: Omit<GalleryItem, 'id'>) => Promise<GalleryItem>;
+  deleteGalleryItem: (id: string) => Promise<void>;
+
   // Order management actions (Owner)
   updateOrderStatus: (orderId: string, status: OrderStatus) => Promise<void>;
   deleteOrder: (orderId: string) => Promise<void>;
@@ -299,6 +342,9 @@ const StoreContext = createContext<StoreContextValue | null>(null);
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [products, setProducts] = useState<ProductItem[]>(() =>
     readStorage<ProductItem[]>(STORAGE_KEYS.products, PRODUCTS)
+  );
+  const [gallery, setGallery] = useState<GalleryItem[]>(() =>
+    readStorage<GalleryItem[]>(STORAGE_KEYS.gallery, GALLERY_ITEMS)
   );
   const [orders, setOrders] = useState<CustomerOrder[]>(() =>
     readStorage<CustomerOrder[]>(STORAGE_KEYS.orders, [])
@@ -339,6 +385,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (isSupabaseConfigured) return;
+    writeStorage(STORAGE_KEYS.gallery, gallery);
+  }, [gallery]);
+
+  useEffect(() => {
+    if (isSupabaseConfigured) return;
     writeStorage(STORAGE_KEYS.orders, orders);
   }, [orders]);
 
@@ -351,13 +402,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const refreshCloudData = useCallback(async () => {
     if (!supabase || !isSupabaseConfigured) return;
 
-    const [{ data: prodRows }, { data: bizRow }] = await Promise.all([
+    const [{ data: prodRows }, { data: galleryRows }, { data: bizRow }] = await Promise.all([
       supabase.from('products').select('*').order('created_at', { ascending: false }),
+      supabase.from('gallery_items').select('*').order('created_at', { ascending: false }),
       supabase.from('business_settings').select('data').eq('id', 'main').maybeSingle(),
     ]);
 
     if (prodRows && prodRows.length > 0) {
       setProducts((prodRows as DbProductRow[]).map(fromDbProduct));
+    }
+
+    if (galleryRows && galleryRows.length > 0) {
+      setGallery((galleryRows as DbGalleryRow[]).map(fromDbGallery));
     }
 
     if (bizRow?.data && typeof bizRow.data === 'object') {
@@ -439,6 +495,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setSession(null);
     setOrders([]);
   }, []);
+
+  const changeOwnerPassword = useCallback(
+    async (newPassword: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!supabase || !isSupabaseConfigured) {
+        return { ok: false, error: 'Connect Supabase first to enable owner passwords.' };
+      }
+      if (newPassword.length < 6) {
+        return { ok: false, error: 'Password must be at least 6 characters.' };
+      }
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) return { ok: false, error: error.message };
+      return { ok: true };
+    },
+    []
+  );
 
   const categories = useMemo(() => {
     const unique = Array.from(
@@ -625,6 +696,38 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setCart((prev) => prev.filter((item) => item.productId !== id));
   }, []);
 
+  const addGalleryItem = useCallback(
+    async (itemData: Omit<GalleryItem, 'id'>): Promise<GalleryItem> => {
+      const newItem: GalleryItem = {
+        ...itemData,
+        id: `gal-${Date.now().toString(36)}`,
+      };
+      if (supabase && isSupabaseConfigured) {
+        const { error } = await supabase
+          .from('gallery_items')
+          .insert(toDbGallery(newItem));
+        if (error) {
+          setStorageWarning(`Failed to add gallery photo online: ${error.message}`);
+          throw error;
+        }
+      }
+      setGallery((prev) => [newItem, ...prev]);
+      return newItem;
+    },
+    []
+  );
+
+  const deleteGalleryItem = useCallback(async (id: string) => {
+    if (supabase && isSupabaseConfigured) {
+      const { error } = await supabase.from('gallery_items').delete().eq('id', id);
+      if (error) {
+        setStorageWarning(`Failed to delete gallery photo online: ${error.message}`);
+        return;
+      }
+    }
+    setGallery((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
   const updateOrderStatus = useCallback(
     async (orderId: string, status: OrderStatus) => {
       if (supabase && isSupabaseConfigured) {
@@ -741,6 +844,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const value: StoreContextValue = {
     products,
+    gallery,
     categories,
     orders,
     cart,
@@ -757,6 +861,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     session,
     signInOwner,
     signOutOwner,
+    changeOwnerPassword,
     refreshCloudData,
     addToCart,
     updateCartQty,
@@ -766,6 +871,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     addProduct,
     updateProduct,
     deleteProduct,
+    addGalleryItem,
+    deleteGalleryItem,
     updateOrderStatus,
     deleteOrder,
     updateBusiness,

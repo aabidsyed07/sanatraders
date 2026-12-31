@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, MessageCircle } from 'lucide-react';
+import { ArrowRight, MessageCircle, ShieldCheck } from 'lucide-react';
 import { AboutSection } from './components/AboutSection';
 import { CartDrawer } from './components/CartDrawer';
 import { ContactForm } from './components/ContactForm';
 import { Footer } from './components/Footer';
 import { Gallery } from './components/Gallery';
 import { Hero } from './components/Hero';
+import { MobileBottomNav } from './components/MobileBottomNav';
 import { Navbar } from './components/Navbar';
 import { ProductGrid } from './components/ProductGrid';
 import { ShedSolutions } from './components/ShedSolutions';
@@ -25,6 +26,7 @@ function parseRouteFromHash(): PageRoute {
     'shed-solutions',
     'gallery',
     'contact',
+    'privacy',
     'owner',
   ];
   return valid.includes(raw as PageRoute) ? (raw as PageRoute) : 'home';
@@ -36,6 +38,7 @@ function AppContent() {
     parseRouteFromHash()
   );
   const [preselectedProduct, setPreselectedProduct] = useState<string>('');
+  const [headerSearchQuery, setHeaderSearchQuery] = useState<string>('');
   const [waModal, setWaModal] = useState<WhatsAppModalState>({
     isOpen: false,
     title: 'WhatsApp Enquiry',
@@ -82,6 +85,11 @@ function AppContent() {
         description:
           'Contact Sana Steel Traders beside RTC Bus Stand, Chilakaluripeta, Andhra Pradesh to request a roofing sheet or steel material quotation.',
       },
+      privacy: {
+        title: `Security & Privacy Policy | ${business.name}`,
+        description:
+          'How Sana Steel Traders protects customer enquiry and order information.',
+      },
       owner: {
         title: `Owner Dashboard | ${business.name}`,
         description:
@@ -102,6 +110,14 @@ function AppContent() {
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
+
+  const handleHeaderSearch = useCallback(
+    (query: string) => {
+      setHeaderSearchQuery(query);
+      navigateTo('products');
+    },
+    [navigateTo]
+  );
 
   const handleRequestQuoteForProduct = useCallback(
     (productName: string) => {
@@ -165,7 +181,7 @@ function AppContent() {
   );
 
   return (
-    <div className="min-h-screen flex flex-col bg-white text-[#141920]">
+    <div className="min-h-screen flex flex-col bg-white text-[#141920] pb-16 lg:pb-0">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-amber-500 focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-[#0f1419]"
@@ -178,6 +194,7 @@ function AppContent() {
         onNavigate={navigateTo}
         onQuoteClick={() => navigateTo('contact')}
         onWhatsAppClick={handleWhatsAppAction}
+        onSearch={handleHeaderSearch}
       />
 
       <main id="main-content" className="flex-1">
@@ -273,6 +290,7 @@ function AppContent() {
               'View item costs, add quantities to your order list, and place an order request directly.'
             )}
             <ProductGrid
+              initialSearchQuery={headerSearchQuery}
               onRequestPrice={handleRequestQuoteForProduct}
               onWhatsAppEnquiry={handleWhatsAppAction}
             />
@@ -318,11 +336,51 @@ function AppContent() {
             />
           </>
         )}
+
+        {currentRoute === 'privacy' && (
+          <>
+            {renderPageHeader(
+              'Trust & Safety',
+              'Security & Privacy Policy',
+              `How ${business.name} handles your order and enquiry information.`
+            )}
+            <section className="mx-auto max-w-4xl px-4 sm:px-6 py-14 sm:py-18 space-y-6">
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-5 flex items-start gap-3">
+                <ShieldCheck className="h-6 w-6 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
+                <div>
+                  <h2 className="font-display text-2xl font-bold uppercase text-emerald-950">
+                    Safe Ordering Commitment
+                  </h2>
+                  <p className="mt-1 text-sm text-emerald-900 leading-relaxed">
+                    {business.securityNote}
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm space-y-4">
+                <h3 className="font-display text-2xl font-bold uppercase text-[#0f1419]">
+                  Privacy Policy
+                </h3>
+                <p className="text-sm sm:text-base text-slate-700 leading-relaxed whitespace-pre-line">
+                  {business.privacyPolicyText}
+                </p>
+              </div>
+            </section>
+          </>
+        )}
       </main>
 
       <Footer
         onNavigate={navigateTo}
         onWhatsAppClick={handleWhatsAppAction}
+      />
+
+      <MobileBottomNav
+        currentRoute={currentRoute}
+        onNavigate={navigateTo}
+        onWhatsAppClick={() =>
+          handleWhatsAppAction('WhatsApp Enquiry', buildGeneralEnquiryMessage())
+        }
       />
 
       <CartDrawer

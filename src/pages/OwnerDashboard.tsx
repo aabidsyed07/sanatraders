@@ -5,6 +5,7 @@ import {
   ClipboardList,
   Download,
   Edit3,
+  Image as ImageIcon,
   ImagePlus,
   Info,
   LayoutDashboard,
@@ -18,6 +19,7 @@ import {
   RotateCcw,
   Save,
   Settings,
+  ShieldCheck,
   Trash2,
   Upload,
   X,
@@ -28,7 +30,7 @@ import {
   compressUploadedImage,
   useStore,
 } from '../store/StoreContext';
-import type { OrderStatus, ProductItem, ProductSpec } from '../types';
+import type { GalleryItem, OrderStatus, ProductItem, ProductSpec } from '../types';
 import { SmartImage } from '../components/SmartImage';
 
 interface OwnerDashboardProps {
@@ -36,7 +38,7 @@ interface OwnerDashboardProps {
   onWhatsAppClick: (title: string, message: string) => void;
 }
 
-type OwnerTab = 'overview' | 'products' | 'orders' | 'settings';
+type OwnerTab = 'overview' | 'products' | 'gallery' | 'orders' | 'settings';
 
 const AVAILABILITY_OPTIONS = [
   'In Stock',
@@ -110,6 +112,7 @@ export function OwnerDashboard({
 }: OwnerDashboardProps) {
   const {
     products,
+    gallery,
     orders,
     business,
     storageWarning,
@@ -119,10 +122,13 @@ export function OwnerDashboard({
     session,
     signInOwner,
     signOutOwner,
+    changeOwnerPassword,
     refreshCloudData,
     addProduct,
     updateProduct,
     deleteProduct,
+    addGalleryItem,
+    deleteGalleryItem,
     updateOrderStatus,
     deleteOrder,
     updateBusiness,
@@ -130,6 +136,22 @@ export function OwnerDashboard({
     importBackupJson,
     resetCatalogToDefaults,
   } = useStore();
+
+  const [galForm, setGalForm] = useState<{
+    title: string;
+    category: GalleryItem['category'];
+    caption: string;
+    image: string;
+  }>({
+    title: '',
+    category: 'Roofing Sheets',
+    caption: '',
+    image: '/images/prod-colour-coated.jpg',
+  });
+  const [galUploading, setGalUploading] = useState(false);
+  const galFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [pwSaving, setPwSaving] = useState(false);
 
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
@@ -159,6 +181,11 @@ export function OwnerDashboard({
     sundayHours: business.businessHours[1]?.hours ?? '',
     hoursConfirmed: business.hoursConfirmed,
     supplyScopeNote: business.supplyScopeNote,
+    whatsappMessageTemplate:
+      business.whatsappMessageTemplate ||
+      'Hello {business}, I am interested in {product}. Please share the price, availability, and details.',
+    securityNote: business.securityNote || '',
+    privacyPolicyText: business.privacyPolicyText || '',
   });
 
   const showToast = (msg: string) => {
@@ -306,8 +333,66 @@ export function OwnerDashboard({
       ],
       hoursConfirmed: bizForm.hoursConfirmed,
       supplyScopeNote: bizForm.supplyScopeNote.trim(),
+      whatsappMessageTemplate: bizForm.whatsappMessageTemplate.trim(),
+      securityNote: bizForm.securityNote.trim(),
+      privacyPolicyText: bizForm.privacyPolicyText.trim(),
     });
-    showToast('Business settings saved and updated across the website.');
+    showToast('Business, WhatsApp & privacy settings saved.');
+  };
+
+  const handleGalleryImageUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !file.type.startsWith('image/')) return;
+    setGalUploading(true);
+    try {
+      const url = await compressUploadedImage(file);
+      setGalForm((prev) => ({ ...prev, image: url }));
+      showToast('Gallery photo ready to save.');
+    } catch {
+      showToast('Could not process gallery image.');
+    } finally {
+      setGalUploading(false);
+    }
+  };
+
+  const handleAddGalleryItem = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!galForm.title.trim()) {
+      showToast('Please enter a title for the photo.');
+      return;
+    }
+    try {
+      await addGalleryItem({
+        title: galForm.title.trim(),
+        category: galForm.category,
+        caption: galForm.caption.trim(),
+        image: galForm.image.trim() || '/images/prod-colour-coated.jpg',
+        imageAlt: galForm.title.trim(),
+        isPlaceholder: false,
+      });
+      setGalForm({
+        title: '',
+        category: 'Roofing Sheets',
+        caption: '',
+        image: '/images/prod-colour-coated.jpg',
+      });
+      showToast('Photo added to the live Gallery!');
+    } catch {
+      showToast('Failed to add gallery photo.');
+    }
+  };
+
+  const handlePasswordChange = async (e: FormEvent) => {
+    e.preventDefault();
+    setPwSaving(true);
+    const res = await changeOwnerPassword(newPassword);
+    setPwSaving(false);
+    if (res.ok) {
+      setNewPassword('');
+      showToast('Owner password updated successfully.');
+    } else {
+      showToast(res.error || 'Could not update password.');
+    }
   };
 
   const handleExport = () => {
@@ -526,12 +611,17 @@ export function OwnerDashboard({
                 icon: Package,
               },
               {
+                id: 'gallery',
+                label: `Gallery Photos (${gallery.length})`,
+                icon: ImageIcon,
+              },
+              {
                 id: 'orders',
                 label: `Customer Orders (${orders.length})`,
                 icon: ClipboardList,
                 badge: newOrdersCount > 0 ? newOrdersCount : undefined,
               },
-              { id: 'settings', label: 'Business Settings', icon: Settings },
+              { id: 'settings', label: 'Settings & Privacy', icon: Settings },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
@@ -1154,6 +1244,142 @@ export function OwnerDashboard({
           </div>
         )}
 
+        {/* ===================== GALLERY TAB ===================== */}
+        {activeTab === 'gallery' && (
+          <div className="space-y-6">
+            <div>
+              <h2 className="font-display text-2xl sm:text-3xl font-bold uppercase text-[#0f1419]">
+                Manage Website Gallery Photos
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600">
+                Upload real shop, stock, or shed photographs — visible to all customers immediately.
+              </p>
+            </div>
+
+            <form
+              onSubmit={handleAddGalleryItem}
+              className="rounded-xl bg-white border border-slate-200 p-6 shadow-sm grid grid-cols-1 md:grid-cols-12 gap-5"
+            >
+              <div className="md:col-span-4 space-y-2.5">
+                <SmartImage
+                  src={galForm.image}
+                  alt={galForm.title || 'Gallery preview'}
+                  containerClassName="aspect-[4/3] w-full rounded-lg border border-slate-200"
+                />
+                <input
+                  ref={galFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleGalleryImageUpload}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={galUploading}
+                  onClick={() => galFileInputRef.current?.click()}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-md bg-[#0f1419] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1e2732] disabled:opacity-60 cursor-pointer"
+                >
+                  <ImagePlus className="h-4 w-4 text-amber-400" />
+                  {galUploading ? 'Uploading...' : 'Upload Photo from Device'}
+                </button>
+              </div>
+
+              <div className="md:col-span-8 space-y-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+                      Photo Title <span className="text-red-600">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={galForm.title}
+                      onChange={(e) => setGalForm((p) => ({ ...p, title: e.target.value }))}
+                      placeholder="e.g. Godown Sheet Stock"
+                      className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-amber-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+                      Category
+                    </label>
+                    <select
+                      value={galForm.category}
+                      onChange={(e) =>
+                        setGalForm((p) => ({
+                          ...p,
+                          category: e.target.value as GalleryItem['category'],
+                        }))
+                      }
+                      className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm bg-white focus:border-amber-500 focus:outline-none"
+                    >
+                      <option value="Roofing Sheets">Roofing Sheets</option>
+                      <option value="Steel Materials">Steel Materials</option>
+                      <option value="Industrial Sheds">Industrial Sheds</option>
+                      <option value="Shed Projects">Shed Projects</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+                    Caption / Description
+                  </label>
+                  <input
+                    type="text"
+                    value={galForm.caption}
+                    onChange={(e) => setGalForm((p) => ({ ...p, caption: e.target.value }))}
+                    placeholder="Short description shown under the photo"
+                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-2 rounded-md bg-amber-500 px-5 py-2.5 text-sm font-bold text-[#0f1419] hover:bg-amber-400 cursor-pointer"
+                >
+                  <Plus className="h-4 w-4" />
+                  Add Photo to Gallery
+                </button>
+              </div>
+            </form>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {gallery.map((item) => (
+                <div
+                  key={item.id}
+                  className="rounded-xl overflow-hidden bg-white border border-slate-200 shadow-sm flex flex-col"
+                >
+                  <SmartImage
+                    src={item.image}
+                    alt={item.imageAlt}
+                    containerClassName="aspect-[4/3] w-full"
+                  />
+                  <div className="p-3.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[#0f1419] truncate">{item.title}</p>
+                      <p className="text-xs text-slate-500">{item.category}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm(`Remove "${item.title}" from gallery?`)) {
+                          deleteGalleryItem(item.id);
+                          showToast('Gallery photo removed.');
+                        }
+                      }}
+                      className="rounded-md border border-red-200 bg-red-50 p-2 text-red-700 hover:bg-red-100 cursor-pointer shrink-0"
+                      aria-label={`Delete ${item.title}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* ===================== ORDERS TAB ===================== */}
         {activeTab === 'orders' && (
           <div className="space-y-5">
@@ -1522,6 +1748,20 @@ export function OwnerDashboard({
 
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+                WhatsApp Message Template (use {'{business}'} and {'{product}'})
+              </label>
+              <textarea
+                rows={2}
+                value={bizForm.whatsappMessageTemplate}
+                onChange={(e) =>
+                  setBizForm((p) => ({ ...p, whatsappMessageTemplate: e.target.value }))
+                }
+                className="w-full rounded-md border border-slate-300 px-3.5 py-2 text-sm focus:border-amber-500 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
                 Catalog / Supply Scope Notice
               </label>
               <textarea
@@ -1534,13 +1774,76 @@ export function OwnerDashboard({
               />
             </div>
 
+            <div className="pt-4 border-t border-slate-200 space-y-4">
+              <h3 className="font-display text-xl font-bold uppercase text-[#0f1419] flex items-center gap-2">
+                <ShieldCheck className="h-5 w-5 text-emerald-600" aria-hidden="true" />
+                Security &amp; Privacy Settings
+              </h3>
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+                  Safe Ordering Commitment Note
+                </label>
+                <textarea
+                  rows={2}
+                  value={bizForm.securityNote}
+                  onChange={(e) =>
+                    setBizForm((p) => ({ ...p, securityNote: e.target.value }))
+                  }
+                  className="w-full rounded-md border border-slate-300 px-3.5 py-2 text-sm focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+                  Privacy Policy Text (shown on #/privacy)
+                </label>
+                <textarea
+                  rows={4}
+                  value={bizForm.privacyPolicyText}
+                  onChange={(e) =>
+                    setBizForm((p) => ({ ...p, privacyPolicyText: e.target.value }))
+                  }
+                  className="w-full rounded-md border border-slate-300 px-3.5 py-2 text-sm focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+            </div>
+
             <button
               type="submit"
               className="inline-flex items-center gap-2 rounded-md bg-amber-500 px-6 py-3 text-sm font-bold text-[#0f1419] hover:bg-amber-400 transition-colors cursor-pointer"
             >
               <Save className="h-4 w-4" />
-              Save Business Settings
+              Save All Settings
             </button>
+          </form>
+        )}
+
+        {activeTab === 'settings' && isCloudEnabled && (
+          <form
+            onSubmit={handlePasswordChange}
+            className="rounded-xl bg-white border border-slate-200 p-6 sm:p-8 shadow-sm max-w-3xl space-y-4"
+          >
+            <h3 className="font-display text-xl font-bold uppercase text-[#0f1419] flex items-center gap-2">
+              <Lock className="h-5 w-5 text-amber-600" aria-hidden="true" />
+              Change Owner Login Password
+            </h3>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <input
+                type="password"
+                minLength={6}
+                required
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Enter new password (min 6 characters)"
+                className="flex-1 rounded-md border border-slate-300 px-3.5 py-2.5 text-sm focus:border-amber-500 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={pwSaving}
+                className="rounded-md bg-[#0f1419] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#1e2732] disabled:opacity-60 cursor-pointer"
+              >
+                {pwSaving ? 'Updating...' : 'Update Password'}
+              </button>
+            </div>
           </form>
         )}
       </div>

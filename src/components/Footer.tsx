@@ -156,8 +156,18 @@ export function Footer({ onNavigate, onWhatsAppClick }: FooterProps) {
           <p>
             © {year} {business.name}. All rights reserved.
           </p>
-          <p className="max-w-xl sm:text-right">
-            Beside RTC Bus Stand, Chilakaluripeta, Andhra Pradesh.{' '}
+          <p className="max-w-xl sm:text-right flex flex-wrap items-center gap-x-3 gap-y-1 sm:justify-end">
+            <span>Beside RTC Bus Stand, Chilakaluripeta, Andhra Pradesh.</span>
+            <a
+              href="#/privacy"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('privacy');
+              }}
+              className="text-slate-400 hover:text-amber-400 underline underline-offset-2 transition-colors"
+            >
+              Security &amp; Privacy
+            </a>
             <a
               href="#/owner"
               onClick={(e) => {

@@ -18,6 +18,7 @@ import { SmartImage } from './SmartImage';
 interface ProductGridProps {
   /** Show compact featured preview (Home page) or full searchable catalog (Products page). */
   featuredOnly?: boolean;
+  initialSearchQuery?: string;
   onRequestPrice: (productName: string) => void;
   onWhatsAppEnquiry: (title: string, message: string) => void;
   onViewAllProducts?: () => void;
@@ -25,14 +26,23 @@ interface ProductGridProps {
 
 export function ProductGrid({
   featuredOnly = false,
+  initialSearchQuery = '',
   onRequestPrice,
   onWhatsAppEnquiry,
   onViewAllProducts,
 }: ProductGridProps) {
   const { products, categories, business, addToCart, setIsCartOpen } = useStore();
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
   const [selectedCategory, setSelectedCategory] = useState<string>('All Products');
+  const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc' | 'name-asc'>('featured');
+  const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'in-stock' | 'priced'>('all');
   const [activeProduct, setActiveProduct] = useState<ProductItem | null>(null);
+
+  useEffect(() => {
+    if (initialSearchQuery !== undefined && initialSearchQuery !== '') {
+      setSearchQuery(initialSearchQuery);
+    }
+  }, [initialSearchQuery]);
 
   useEffect(() => {
     if (!activeProduct) return;
@@ -54,7 +64,7 @@ export function ProductGrid({
     if (featuredOnly) return source.length > 0 ? source : products.slice(0, 6);
 
     const q = searchQuery.trim().toLowerCase();
-    return source.filter((product) => {
+    const list = source.filter((product) => {
       const matchesCategory =
         selectedCategory === 'All Products' || product.category === selectedCategory;
       const matchesQuery =
@@ -63,13 +73,32 @@ export function ProductGrid({
         product.category.toLowerCase().includes(q) ||
         product.shortDescription.toLowerCase().includes(q) ||
         product.applications.some((app) => app.toLowerCase().includes(q));
-      return matchesCategory && matchesQuery;
+      const matchesAvail =
+        availabilityFilter === 'all' ||
+        (availabilityFilter === 'in-stock' &&
+          product.availability.toLowerCase().includes('in stock')) ||
+        (availabilityFilter === 'priced' &&
+          typeof product.unitPrice === 'number' &&
+          product.unitPrice >= 0);
+      return matchesCategory && matchesQuery && matchesAvail;
     });
-  }, [featuredOnly, products, searchQuery, selectedCategory]);
+
+    const sorted = [...list];
+    if (sortBy === 'price-asc') {
+      sorted.sort((a, b) => (a.unitPrice ?? Infinity) - (b.unitPrice ?? Infinity));
+    } else if (sortBy === 'price-desc') {
+      sorted.sort((a, b) => (b.unitPrice ?? -1) - (a.unitPrice ?? -1));
+    } else if (sortBy === 'name-asc') {
+      sorted.sort((a, b) => a.name.localeCompare(b.name));
+    }
+    return sorted;
+  }, [featuredOnly, products, searchQuery, selectedCategory, availabilityFilter, sortBy]);
 
   const resetFilters = () => {
     setSearchQuery('');
     setSelectedCategory('All Products');
+    setAvailabilityFilter('all');
+    setSortBy('featured');
   };
 
   return (
@@ -131,17 +160,51 @@ export function ProductGrid({
                 />
               </div>
 
-              <div className="flex items-center gap-2 text-xs text-slate-600 font-medium">
-                <SlidersHorizontal className="h-4 w-4 text-amber-600" aria-hidden="true" />
-                <span>
-                  Showing <strong className="text-[#0f1419]">{filteredProducts.length}</strong>{' '}
-                  of {products.length} items
-                </span>
-                {(searchQuery || selectedCategory !== 'All Products') && (
+              <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-600 font-medium">
+                <select
+                  aria-label="Filter by availability"
+                  value={availabilityFilter}
+                  onChange={(e) =>
+                    setAvailabilityFilter(e.target.value as 'all' | 'in-stock' | 'priced')
+                  }
+                  className="rounded-md border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-[#0f1419] focus:border-amber-500 focus:outline-none"
+                >
+                  <option value="all">All Status</option>
+                  <option value="in-stock">In Stock Only</option>
+                  <option value="priced">With Listed Price</option>
+                </select>
+
+                <select
+                  aria-label="Sort products"
+                  value={sortBy}
+                  onChange={(e) =>
+                    setSortBy(
+                      e.target.value as 'featured' | 'price-asc' | 'price-desc' | 'name-asc'
+                    )
+                  }
+                  className="rounded-md border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-[#0f1419] focus:border-amber-500 focus:outline-none"
+                >
+                  <option value="featured">Sort: Featured</option>
+                  <option value="price-asc">Price: Low to High</option>
+                  <option value="price-desc">Price: High to Low</option>
+                  <option value="name-asc">Name: A to Z</option>
+                </select>
+
+                <div className="inline-flex items-center gap-1.5">
+                  <SlidersHorizontal className="h-4 w-4 text-amber-600" aria-hidden="true" />
+                  <span>
+                    <strong className="text-[#0f1419]">{filteredProducts.length}</strong> / {products.length}
+                  </span>
+                </div>
+
+                {(searchQuery ||
+                  selectedCategory !== 'All Products' ||
+                  availabilityFilter !== 'all' ||
+                  sortBy !== 'featured') && (
                   <button
                     type="button"
                     onClick={resetFilters}
-                    className="ml-2 text-amber-700 hover:text-amber-800 underline underline-offset-2 cursor-pointer"
+                    className="text-amber-700 hover:text-amber-800 underline underline-offset-2 cursor-pointer"
                   >
                     Reset
                   </button>

@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Check, MessageCircle, Minus, Plus, ShoppingCart } from 'lucide-react';
-import { buildProductEnquiryMessage } from '../data/business';
 import { formatINR, getProductPriceDisplay } from '../data/products';
 import { useStore } from '../store/StoreContext';
 import type { ProductItem } from '../types';
@@ -18,7 +17,7 @@ export function ProductCard({
   onWhatsAppEnquiry,
   onViewDetails,
 }: ProductCardProps) {
-  const { addToCart, setIsCartOpen } = useStore();
+  const { addToCart, setIsCartOpen, business } = useStore();
   const [qty, setQty] = useState(Math.max(1, product.minOrderQty || 1));
   const [justAdded, setJustAdded] = useState(false);
 
@@ -181,12 +180,15 @@ export function ProductCard({
             </button>
             <button
               type="button"
-              onClick={() =>
-                onWhatsAppEnquiry(
-                  product.name,
-                  buildProductEnquiryMessage(product.name)
-                )
-              }
+              onClick={() => {
+                const template =
+                  business.whatsappMessageTemplate ||
+                  'Hello {business}, I am interested in {product}. Please share the price and details.';
+                const msg = template
+                  .replace(/\{business\}/g, business.name)
+                  .replace(/\{product\}/g, product.name);
+                onWhatsAppEnquiry(product.name, msg);
+              }}
               className="inline-flex items-center justify-center gap-1.5 rounded-md bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500 transition-colors cursor-pointer"
             >
               <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
