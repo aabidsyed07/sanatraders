@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  LayoutDashboard,
   Menu,
   MessageCircle,
   Phone,
@@ -100,17 +99,6 @@ export function Navbar({
               <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
               <span>WhatsApp Enquiry</span>
             </button>
-            <a
-              href="#/owner"
-              onClick={(e) => {
-                e.preventDefault();
-                handleNavSelect('owner');
-              }}
-              className="inline-flex items-center gap-1.5 text-amber-400 hover:text-amber-300 transition-colors font-semibold"
-            >
-              <LayoutDashboard className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Owner Dashboard</span>
-            </a>
           </div>
         </div>
       </div>
@@ -230,17 +218,6 @@ export function Navbar({
                 </a>
               );
             })}
-            <a
-              href="#/owner"
-              onClick={(e) => {
-                e.preventDefault();
-                handleNavSelect('owner');
-              }}
-              className="mt-1 px-3 py-2.5 rounded-md text-sm font-semibold text-amber-400 bg-amber-500/10 border border-amber-500/25 inline-flex items-center gap-2"
-            >
-              <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
-              Owner Dashboard
-            </a>
           </nav>
 
           <div className="mt-4 pt-4 border-t border-white/10 grid grid-cols-1 sm:grid-cols-2 gap-2.5">

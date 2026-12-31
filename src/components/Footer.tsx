@@ -1,4 +1,4 @@
-import { ExternalLink, LayoutDashboard, MapPin, MessageCircle, Phone } from 'lucide-react';
+import { ExternalLink, MapPin, MessageCircle, Phone } from 'lucide-react';
 import { buildGeneralEnquiryMessage } from '../data/business';
 import { useStore } from '../store/StoreContext';
 import type { PageRoute } from '../types';
@@ -51,19 +51,8 @@ export function Footer({ onNavigate, onWhatsAppClick }: FooterProps) {
                 className="inline-flex items-center gap-2 rounded-md bg-emerald-600/90 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 transition-colors cursor-pointer"
               >
                 <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                WhatsApp
+                WhatsApp Enquiry
               </button>
-              <a
-                href="#/owner"
-                onClick={(e) => {
-                  e.preventDefault();
-                  onNavigate('owner');
-                }}
-                className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/20 transition-colors"
-              >
-                <LayoutDashboard className="h-3.5 w-3.5" aria-hidden="true" />
-                Owner Dashboard
-              </a>
             </div>
           </div>
 
@@ -168,18 +157,18 @@ export function Footer({ onNavigate, onWhatsAppClick }: FooterProps) {
             © {year} {business.name}. All rights reserved.
           </p>
           <p className="max-w-xl sm:text-right">
-            Manage products, images, prices, and customer orders via the{' '}
+            Beside RTC Bus Stand, Chilakaluripeta, Andhra Pradesh.{' '}
             <a
               href="#/owner"
               onClick={(e) => {
                 e.preventDefault();
                 onNavigate('owner');
               }}
-              className="text-amber-400 hover:underline"
+              className="text-slate-600 hover:text-slate-400 transition-colors"
+              title="Owner Portal"
             >
-              Owner Dashboard
+              Owner
             </a>
-            .
           </p>
         </div>
       </div>
