@@ -1,0 +1,119 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Barlow Condensed", system-ui, -apple-system, sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --color-charcoal-950: #0b0f14;
+  --color-charcoal-900: #0f1419;
+  --color-charcoal-800: #161d25;
+  --color-charcoal-700: #222b36;
+  --color-steel-600: #334155;
+  --color-steel-500: #475569;
+  --color-steel-400: #64748b;
+  --color-steel-300: #94a3b8;
+  --color-steel-200: #cbd5e1;
+  --color-steel-100: #e5e8ec;
+  --color-steel-50: #f4f6f8;
+  --color-amber-accent: #f59e0b;
+  --color-amber-hover: #d97706;
+  --color-orange-accent: #ea580c;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    color: #141920;
+    background-color: #ffffff;
+  }
+
+  body {
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+/* Subtle architectural grid background for industrial dark sections */
+.bg-steel-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.bg-light-grid {
+  background-image:
+    linear-gradient(to right, rgba(15, 20, 25, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 20, 25, 0.04) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+/* Subtle image loading shimmer */
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.img-skeleton {
+  background: linear-gradient(90deg, #e5e8ec 25%, #f1f3f5 50%, #e5e8ec 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+/* Smooth reveal animation respecting reduced motion */
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.reveal-section {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.reveal-section.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-fade-up,
+  .reveal-section {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .img-skeleton {
+    animation: none;
+  }
+}
+
+/* Accessible focus rings */
+:focus-visible {
+  outline: 2px solid #f59e0b;
+  outline-offset: 2px;
+}
