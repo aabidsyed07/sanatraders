@@ -7,14 +7,17 @@ import {
   useMemo,
   useState,
 } from 'react';
+import type { Session } from '@supabase/supabase-js';
 import { BUSINESS, type BusinessConfig } from '../data/business';
 import { PRODUCTS, formatINR } from '../data/products';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type {
   CartItem,
   CustomerOrder,
   OrderLineItem,
   OrderStatus,
   ProductItem,
+  ProductSpec,
 } from '../types';
 
 const STORAGE_KEYS = {
@@ -44,36 +47,159 @@ function writeStorage<T>(key: string, value: T): boolean {
   }
 }
 
+// ============================================================================
+// DB <-> App mappers for Supabase
+// ============================================================================
+
+interface DbProductRow {
+  id: string;
+  name: string;
+  category: string;
+  short_description: string;
+  description: string;
+  image: string;
+  image_alt: string;
+  unit_price: number | string | null;
+  unit_label: string;
+  min_order_qty: number | null;
+  requirements_note: string | null;
+  availability: string;
+  specs: ProductSpec[] | null;
+  applications: string[] | null;
+  featured: boolean | null;
+}
+
+function fromDbProduct(row: DbProductRow): ProductItem {
+  const numPrice =
+    row.unit_price === null || row.unit_price === undefined || row.unit_price === ''
+      ? null
+      : Number(row.unit_price);
+  return {
+    id: row.id,
+    name: row.name,
+    category: row.category,
+    shortDescription: row.short_description ?? '',
+    description: row.description ?? '',
+    image: row.image || '/images/prod-colour-coated.jpg',
+    imageAlt: row.image_alt || row.name,
+    unitPrice: numPrice !== null && !Number.isNaN(numPrice) ? numPrice : null,
+    unitLabel: row.unit_label || 'per sheet',
+    minOrderQty: row.min_order_qty ?? 1,
+    requirementsNote: row.requirements_note ?? undefined,
+    availability: row.availability || 'Subject to confirmation',
+    specs: Array.isArray(row.specs) ? row.specs : [],
+    applications: Array.isArray(row.applications) ? row.applications : [],
+    featured: Boolean(row.featured),
+  };
+}
+
+function toDbProduct(item: ProductItem): DbProductRow {
+  return {
+    id: item.id,
+    name: item.name,
+    category: item.category,
+    short_description: item.shortDescription,
+    description: item.description,
+    image: item.image,
+    image_alt: item.imageAlt,
+    unit_price: item.unitPrice,
+    unit_label: item.unitLabel || 'per sheet',
+    min_order_qty: item.minOrderQty ?? 1,
+    requirements_note: item.requirementsNote ?? null,
+    availability: item.availability,
+    specs: item.specs,
+    applications: item.applications,
+    featured: Boolean(item.featured),
+  };
+}
+
+interface DbOrderRow {
+  id: string;
+  created_at: string;
+  status: OrderStatus;
+  customer_name: string;
+  customer_phone: string;
+  delivery_location: string;
+  notes: string;
+  items: OrderLineItem[];
+  estimated_total: number | string;
+  has_unpriced_items: boolean;
+}
+
+function fromDbOrder(row: DbOrderRow): CustomerOrder {
+  return {
+    id: row.id,
+    createdAt: row.created_at,
+    status: row.status,
+    customerName: row.customer_name,
+    customerPhone: row.customer_phone,
+    deliveryLocation: row.delivery_location ?? '',
+    notes: row.notes ?? '',
+    items: Array.isArray(row.items) ? row.items : [],
+    estimatedTotal: Number(row.estimated_total) || 0,
+    hasUnpricedItems: Boolean(row.has_unpriced_items),
+  };
+}
+
+function toDbOrder(order: CustomerOrder): DbOrderRow {
+  return {
+    id: order.id,
+    created_at: order.createdAt,
+    status: order.status,
+    customer_name: order.customerName,
+    customer_phone: order.customerPhone,
+    delivery_location: order.deliveryLocation,
+    notes: order.notes,
+    items: order.items,
+    estimated_total: order.estimatedTotal,
+    has_unpriced_items: order.hasUnpricedItems,
+  };
+}
+
 /**
- * Compresses an uploaded image file to a manageable JPEG data URL so it
- * persists reliably in browser localStorage and renders immediately everywhere.
+ * Compresses an uploaded image file to a manageable JPEG blob/data URL.
  */
-export async function compressUploadedImage(file: File): Promise<string> {
+async function compressToCanvas(file: File): Promise<HTMLCanvasElement> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Could not read image file.'));
     reader.onload = () => {
-      const result = reader.result as string;
       const img = new Image();
       img.onerror = () => reject(new Error('Invalid image file.'));
       img.onload = () => {
-        const maxWidth = 900;
+        const maxWidth = 1000;
         const scale = img.width > maxWidth ? maxWidth / img.width : 1;
         const canvas = document.createElement('canvas');
         canvas.width = Math.round(img.width * scale);
         canvas.height = Math.round(img.height * scale);
         const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(result);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/jpeg', 0.78));
+        if (ctx) ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas);
       };
-      img.src = result;
+      img.src = reader.result as string;
     };
     reader.readAsDataURL(file);
   });
+}
+
+export async function compressUploadedImage(file: File): Promise<string> {
+  const canvas = await compressToCanvas(file);
+  if (supabase && isSupabaseConfigured) {
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/jpeg', 0.82)
+    );
+    if (blob) {
+      const path = `items/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+      const { error } = await supabase.storage
+        .from('product-images')
+        .upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+      if (!error) {
+        const { data } = supabase.storage.from('product-images').getPublicUrl(path);
+        if (data?.publicUrl) return data.publicUrl;
+      }
+    }
+  }
+  return canvas.toDataURL('image/jpeg', 0.78);
 }
 
 export function buildOrderWhatsAppMessage(
@@ -130,6 +256,14 @@ interface StoreContextValue {
   storageWarning: string | null;
   clearStorageWarning: () => void;
 
+  // Cloud / Auth state
+  isCloudEnabled: boolean;
+  authLoading: boolean;
+  session: Session | null;
+  signInOwner: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  signOutOwner: () => Promise<void>;
+  refreshCloudData: () => Promise<void>;
+
   // Cart & Order actions (Customer)
   addToCart: (productId: string, quantity?: number) => void;
   updateCartQty: (productId: string, quantity: number) => void;
@@ -140,24 +274,24 @@ interface StoreContextValue {
     customerPhone: string;
     deliveryLocation: string;
     notes: string;
-  }) => CustomerOrder;
+  }) => Promise<CustomerOrder>;
 
   // Product management actions (Owner)
-  addProduct: (product: Omit<ProductItem, 'id'>) => ProductItem;
-  updateProduct: (id: string, updates: Partial<Omit<ProductItem, 'id'>>) => void;
-  deleteProduct: (id: string) => void;
+  addProduct: (product: Omit<ProductItem, 'id'>) => Promise<ProductItem>;
+  updateProduct: (id: string, updates: Partial<Omit<ProductItem, 'id'>>) => Promise<void>;
+  deleteProduct: (id: string) => Promise<void>;
 
   // Order management actions (Owner)
-  updateOrderStatus: (orderId: string, status: OrderStatus) => void;
-  deleteOrder: (orderId: string) => void;
+  updateOrderStatus: (orderId: string, status: OrderStatus) => Promise<void>;
+  deleteOrder: (orderId: string) => Promise<void>;
 
   // Business settings (Owner)
-  updateBusiness: (updates: Partial<BusinessConfig>) => void;
+  updateBusiness: (updates: Partial<BusinessConfig>) => Promise<void>;
 
   // Backup & Reset (Owner)
   exportBackupJson: () => string;
   importBackupJson: (jsonText: string) => { ok: boolean; message: string };
-  resetCatalogToDefaults: () => void;
+  resetCatalogToDefaults: () => Promise<void>;
 }
 
 const StoreContext = createContext<StoreContextValue | null>(null);
@@ -185,8 +319,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   });
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const [authLoading, setAuthLoading] = useState<boolean>(isSupabaseConfigured);
+
+  // Sync localStorage cache when not in cloud mode (and keep cart local always)
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.cart, cart);
+  }, [cart]);
 
   useEffect(() => {
+    if (isSupabaseConfigured) return;
     const ok = writeStorage(STORAGE_KEYS.products, products);
     if (!ok) {
       setStorageWarning(
@@ -196,16 +338,107 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [products]);
 
   useEffect(() => {
+    if (isSupabaseConfigured) return;
     writeStorage(STORAGE_KEYS.orders, orders);
   }, [orders]);
 
   useEffect(() => {
-    writeStorage(STORAGE_KEYS.cart, cart);
-  }, [cart]);
-
-  useEffect(() => {
+    if (isSupabaseConfigured) return;
     writeStorage(STORAGE_KEYS.business, business);
   }, [business]);
+
+  // Fetch public products + business settings (and orders if owner is signed in)
+  const refreshCloudData = useCallback(async () => {
+    if (!supabase || !isSupabaseConfigured) return;
+
+    const [{ data: prodRows }, { data: bizRow }] = await Promise.all([
+      supabase.from('products').select('*').order('created_at', { ascending: false }),
+      supabase.from('business_settings').select('data').eq('id', 'main').maybeSingle(),
+    ]);
+
+    if (prodRows && prodRows.length > 0) {
+      setProducts((prodRows as DbProductRow[]).map(fromDbProduct));
+    }
+
+    if (bizRow?.data && typeof bizRow.data === 'object') {
+      const remoteBiz = bizRow.data as Partial<BusinessConfig>;
+      setBusiness((prev) => ({
+        ...prev,
+        ...remoteBiz,
+        address: {
+          ...prev.address,
+          ...(remoteBiz.address ?? {}),
+        },
+      }));
+    }
+
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (sessionData.session) {
+      const { data: orderRows } = await supabase
+        .from('orders')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (orderRows) {
+        setOrders((orderRows as DbOrderRow[]).map(fromDbOrder));
+      }
+    }
+  }, []);
+
+  // Initialize Supabase auth listener + initial cloud data load
+  useEffect(() => {
+    if (!supabase || !isSupabaseConfigured) {
+      setAuthLoading(false);
+      return;
+    }
+
+    let active = true;
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      setSession(data.session);
+      setAuthLoading(false);
+      refreshCloudData();
+    });
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      if (nextSession) {
+        refreshCloudData();
+      } else {
+        setOrders([]);
+      }
+    });
+
+    return () => {
+      active = false;
+      authListener.subscription.unsubscribe();
+    };
+  }, [refreshCloudData]);
+
+  const signInOwner = useCallback(
+    async (email: string, password: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!supabase || !isSupabaseConfigured) {
+        return { ok: false, error: 'Supabase is not configured yet.' };
+      }
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (error) {
+        return { ok: false, error: error.message };
+      }
+      await refreshCloudData();
+      return { ok: true };
+    },
+    [refreshCloudData]
+  );
+
+  const signOutOwner = useCallback(async () => {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    setSession(null);
+    setOrders([]);
+  }, []);
 
   const categories = useMemo(() => {
     const unique = Array.from(
@@ -266,14 +499,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const placeOrder = useCallback(
-    (input: {
+    async (input: {
       customerName: string;
       customerPhone: string;
       deliveryLocation: string;
       notes: string;
-    }): CustomerOrder => {
+    }): Promise<CustomerOrder> => {
       const seq = readStorage<number>(STORAGE_KEYS.orderSeq, 1001);
       writeStorage(STORAGE_KEYS.orderSeq, seq + 1);
+      const shortCode = isSupabaseConfigured
+        ? `SST-${Date.now().toString(36).toUpperCase().slice(-5)}`
+        : `SST-${seq}`;
 
       const lineItems: OrderLineItem[] = cart
         .map((item) => {
@@ -302,7 +538,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const hasUnpricedItems = lineItems.some((item) => item.lineTotal === null);
 
       const order: CustomerOrder = {
-        id: `SST-${seq}`,
+        id: shortCode,
         createdAt: new Date().toISOString(),
         status: 'New',
         customerName: input.customerName.trim(),
@@ -314,25 +550,40 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         hasUnpricedItems,
       };
 
-      setOrders((prev) => [order, ...prev]);
+      if (supabase && isSupabaseConfigured) {
+        const { error } = await supabase.from('orders').insert(toDbOrder(order));
+        if (error) {
+          setStorageWarning(`Could not save order online: ${error.message}`);
+        } else if (session) {
+          setOrders((prev) => [order, ...prev]);
+        }
+      } else {
+        setOrders((prev) => [order, ...prev]);
+      }
+
       setCart([]);
       return order;
     },
-    [cart, products]
+    [cart, products, session]
   );
 
   const addProduct = useCallback(
-    (productData: Omit<ProductItem, 'id'>): ProductItem => {
+    async (productData: Omit<ProductItem, 'id'>): Promise<ProductItem> => {
       const slug = productData.name
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/(^-|-$)/g, '')
         .slice(0, 40);
       const id = `${slug || 'item'}-${Date.now().toString(36)}`;
-      const newItem: ProductItem = {
-        ...productData,
-        id,
-      };
+      const newItem: ProductItem = { ...productData, id };
+
+      if (supabase && isSupabaseConfigured) {
+        const { error } = await supabase.from('products').insert(toDbProduct(newItem));
+        if (error) {
+          setStorageWarning(`Failed to save item online: ${error.message}`);
+          throw error;
+        }
+      }
       setProducts((prev) => [newItem, ...prev]);
       return newItem;
     },
@@ -340,39 +591,96 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const updateProduct = useCallback(
-    (id: string, updates: Partial<Omit<ProductItem, 'id'>>) => {
+    async (id: string, updates: Partial<Omit<ProductItem, 'id'>>) => {
+      let nextItem: ProductItem | null = null;
       setProducts((prev) =>
-        prev.map((item) => (item.id === id ? { ...item, ...updates } : item))
+        prev.map((item) => {
+          if (item.id !== id) return item;
+          nextItem = { ...item, ...updates };
+          return nextItem;
+        })
+      );
+
+      if (supabase && isSupabaseConfigured && nextItem) {
+        const { error } = await supabase
+          .from('products')
+          .upsert(toDbProduct(nextItem));
+        if (error) {
+          setStorageWarning(`Failed to update item online: ${error.message}`);
+        }
+      }
+    },
+    []
+  );
+
+  const deleteProduct = useCallback(async (id: string) => {
+    if (supabase && isSupabaseConfigured) {
+      const { error } = await supabase.from('products').delete().eq('id', id);
+      if (error) {
+        setStorageWarning(`Failed to delete item online: ${error.message}`);
+        return;
+      }
+    }
+    setProducts((prev) => prev.filter((item) => item.id !== id));
+    setCart((prev) => prev.filter((item) => item.productId !== id));
+  }, []);
+
+  const updateOrderStatus = useCallback(
+    async (orderId: string, status: OrderStatus) => {
+      if (supabase && isSupabaseConfigured) {
+        const { error } = await supabase
+          .from('orders')
+          .update({ status })
+          .eq('id', orderId);
+        if (error) {
+          setStorageWarning(`Failed to update order status: ${error.message}`);
+          return;
+        }
+      }
+      setOrders((prev) =>
+        prev.map((order) => (order.id === orderId ? { ...order, status } : order))
       );
     },
     []
   );
 
-  const deleteProduct = useCallback((id: string) => {
-    setProducts((prev) => prev.filter((item) => item.id !== id));
-    setCart((prev) => prev.filter((item) => item.productId !== id));
-  }, []);
-
-  const updateOrderStatus = useCallback((orderId: string, status: OrderStatus) => {
-    setOrders((prev) =>
-      prev.map((order) => (order.id === orderId ? { ...order, status } : order))
-    );
-  }, []);
-
-  const deleteOrder = useCallback((orderId: string) => {
+  const deleteOrder = useCallback(async (orderId: string) => {
+    if (supabase && isSupabaseConfigured) {
+      const { error } = await supabase.from('orders').delete().eq('id', orderId);
+      if (error) {
+        setStorageWarning(`Failed to delete order: ${error.message}`);
+        return;
+      }
+    }
     setOrders((prev) => prev.filter((order) => order.id !== orderId));
   }, []);
 
-  const updateBusiness = useCallback((updates: Partial<BusinessConfig>) => {
-    setBusiness((prev) => ({
-      ...prev,
-      ...updates,
-      address: {
-        ...prev.address,
-        ...(updates.address ?? {}),
-      },
-    }));
-  }, []);
+  const updateBusiness = useCallback(
+    async (updates: Partial<BusinessConfig>) => {
+      let nextBiz: BusinessConfig | null = null;
+      setBusiness((prev) => {
+        nextBiz = {
+          ...prev,
+          ...updates,
+          address: {
+            ...prev.address,
+            ...(updates.address ?? {}),
+          },
+        };
+        return nextBiz;
+      });
+
+      if (supabase && isSupabaseConfigured && nextBiz) {
+        const { error } = await supabase
+          .from('business_settings')
+          .upsert({ id: 'main', data: nextBiz, updated_at: new Date().toISOString() });
+        if (error) {
+          setStorageWarning(`Failed to save business settings online: ${error.message}`);
+        }
+      }
+    },
+    []
+  );
 
   const exportBackupJson = useCallback(() => {
     return JSON.stringify(
@@ -415,10 +723,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     []
   );
 
-  const resetCatalogToDefaults = useCallback(() => {
-    setProducts(PRODUCTS);
+  const resetCatalogToDefaults = useCallback(async () => {
+    if (supabase && isSupabaseConfigured) {
+      const { error } = await supabase
+        .from('products')
+        .upsert(PRODUCTS.map(toDbProduct));
+      if (error) {
+        setStorageWarning(`Failed to seed defaults online: ${error.message}`);
+        return;
+      }
+      await refreshCloudData();
+    } else {
+      setProducts(PRODUCTS);
+    }
     setCart([]);
-  }, []);
+  }, [refreshCloudData]);
 
   const value: StoreContextValue = {
     products,
@@ -433,6 +752,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setIsCartOpen,
     storageWarning,
     clearStorageWarning: () => setStorageWarning(null),
+    isCloudEnabled: isSupabaseConfigured,
+    authLoading,
+    session,
+    signInOwner,
+    signOutOwner,
+    refreshCloudData,
     addToCart,
     updateCartQty,
     removeFromCart,

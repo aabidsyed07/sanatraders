@@ -144,6 +144,21 @@ This site is intentionally static with local editable files (no fake login or si
 
 ---
 
+## Enable Live Cloud Sync & Real Owner Login (Supabase)
+
+The app already includes full **Supabase** integration (real email/password owner login, live products, image storage bucket, business settings, and customer orders synced across all devices).
+
+1. Create a free project at [supabase.com](https://supabase.com).
+2. Open **SQL Editor → New Query**, paste [`supabase/schema.sql`](supabase/schema.sql), and click **Run**.
+3. Open **Authentication → Users → Add User** and create the **Owner** email & password (this is the only account that can open `#/owner` and manage items/orders).
+4. In **Project Settings → API**, copy your **Project URL** and **anon public key**.
+5. Add them as Environment Variables in **Render → Environment** (or a local `.env` file, see [`.env.example`](.env.example)):
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_ANON_KEY`
+6. Trigger a redeploy on Render.
+
+---
+
 ## Deployment Instructions
 
 ### Option A: Deploy to Render (Recommended — Free Static Site)

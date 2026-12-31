@@ -41,6 +41,7 @@ export function CartDrawer({ onWhatsAppClick, onBrowseProducts }: CartDrawerProp
   const [deliveryLocation, setDeliveryLocation] = useState('');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [placedOrder, setPlacedOrder] = useState<CustomerOrder | null>(null);
 
   useEffect(() => {
@@ -87,7 +88,7 @@ export function CartDrawer({ onWhatsAppClick, onBrowseProducts }: CartDrawerProp
 
   const hasPhone = business.phoneNumber.replace(/\D/g, '').length >= 10;
 
-  const handleCheckoutSubmit = (e: FormEvent) => {
+  const handleCheckoutSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!customerName.trim()) {
       setError('Please enter your name.');
@@ -99,18 +100,25 @@ export function CartDrawer({ onWhatsAppClick, onBrowseProducts }: CartDrawerProp
       return;
     }
     setError('');
-    const order = placeOrder({
-      customerName,
-      customerPhone,
-      deliveryLocation,
-      notes,
-    });
-    setPlacedOrder(order);
-    setCustomerName('');
-    setCustomerPhone('');
-    setDeliveryLocation('');
-    setNotes('');
-    setStep('done');
+    setSubmitting(true);
+    try {
+      const order = await placeOrder({
+        customerName,
+        customerPhone,
+        deliveryLocation,
+        notes,
+      });
+      setPlacedOrder(order);
+      setCustomerName('');
+      setCustomerPhone('');
+      setDeliveryLocation('');
+      setNotes('');
+      setStep('done');
+    } catch {
+      setError('Could not place order. Please try again or contact us on WhatsApp.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -477,9 +485,10 @@ export function CartDrawer({ onWhatsAppClick, onBrowseProducts }: CartDrawerProp
               <button
                 type="submit"
                 form="checkout-order-form"
-                className="w-full inline-flex items-center justify-center rounded-md bg-[#0f1419] px-5 py-3 text-sm font-bold text-white hover:bg-[#1e2732] transition-colors cursor-pointer"
+                disabled={submitting}
+                className="w-full inline-flex items-center justify-center rounded-md bg-[#0f1419] px-5 py-3 text-sm font-bold text-white hover:bg-[#1e2732] disabled:opacity-60 transition-colors cursor-pointer"
               >
-                Confirm &amp; Place Order
+                {submitting ? 'Placing Order...' : 'Confirm & Place Order'}
               </button>
             )}
           </div>

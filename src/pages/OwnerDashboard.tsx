@@ -8,10 +8,13 @@ import {
   ImagePlus,
   Info,
   LayoutDashboard,
+  Lock,
+  LogOut,
   MessageCircle,
   Package,
   Phone,
   Plus,
+  RefreshCw,
   RotateCcw,
   Save,
   Settings,
@@ -111,6 +114,12 @@ export function OwnerDashboard({
     business,
     storageWarning,
     clearStorageWarning,
+    isCloudEnabled,
+    authLoading,
+    session,
+    signInOwner,
+    signOutOwner,
+    refreshCloudData,
     addProduct,
     updateProduct,
     deleteProduct,
@@ -121,6 +130,11 @@ export function OwnerDashboard({
     importBackupJson,
     resetCatalogToDefaults,
   } = useStore();
+
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [loginSubmitting, setLoginSubmitting] = useState(false);
 
   const [activeTab, setActiveTab] = useState<OwnerTab>('overview');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -200,7 +214,20 @@ export function OwnerDashboard({
     }
   };
 
-  const handleSaveProduct = (e: FormEvent) => {
+  const handleOwnerLogin = async (e: FormEvent) => {
+    e.preventDefault();
+    setLoginError('');
+    setLoginSubmitting(true);
+    const result = await signInOwner(loginEmail, loginPassword);
+    setLoginSubmitting(false);
+    if (!result.ok) {
+      setLoginError(result.error || 'Invalid email or password.');
+    } else {
+      setLoginPassword('');
+    }
+  };
+
+  const handleSaveProduct = async (e: FormEvent) => {
     e.preventDefault();
     if (!form.name.trim()) {
       showToast('Product name is required.');
@@ -244,22 +271,25 @@ export function OwnerDashboard({
       applications,
     };
 
-    if (editingId) {
-      updateProduct(editingId, payload);
-      showToast(`Updated "${payload.name}" on the website.`);
-    } else {
-      addProduct(payload);
-      showToast(`Added "${payload.name}" — now live on the website!`);
+    try {
+      if (editingId) {
+        await updateProduct(editingId, payload);
+        showToast(`Updated "${payload.name}" on the website.`);
+      } else {
+        await addProduct(payload);
+        showToast(`Added "${payload.name}" — now live on the website!`);
+      }
+      setShowProductForm(false);
+      setEditingId(null);
+      setForm(EMPTY_FORM);
+    } catch {
+      showToast('Failed to save item. Please check connection and try again.');
     }
-
-    setShowProductForm(false);
-    setEditingId(null);
-    setForm(EMPTY_FORM);
   };
 
-  const handleSaveBusiness = (e: FormEvent) => {
+  const handleSaveBusiness = async (e: FormEvent) => {
     e.preventDefault();
-    updateBusiness({
+    await updateBusiness({
       name: bizForm.name.trim() || business.name,
       address: {
         ...business.address,
@@ -315,6 +345,96 @@ export function OwnerDashboard({
       ? orders
       : orders.filter((o) => o.status === orderStatusFilter);
 
+  // Real Supabase Owner Auth gate when cloud database is connected
+  if (isCloudEnabled && authLoading) {
+    return (
+      <div className="min-h-screen bg-[#0f1419] text-white flex items-center justify-center p-6">
+        <p className="text-sm text-slate-300">Checking owner session...</p>
+      </div>
+    );
+  }
+
+  if (isCloudEnabled && !session) {
+    return (
+      <div className="min-h-screen bg-[#0f1419] flex items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-xl bg-white p-7 sm:p-8 shadow-2xl border border-slate-200 space-y-5">
+          <div className="flex items-center gap-3">
+            <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#0f1419] text-amber-400">
+              <Lock className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div>
+              <h1 className="font-display text-2xl font-extrabold uppercase text-[#0f1419] leading-none">
+                Owner Sign In
+              </h1>
+              <p className="text-xs text-slate-500 mt-0.5">{business.name}</p>
+            </div>
+          </div>
+
+          {loginError && (
+            <div className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-700">
+              {loginError}
+            </div>
+          )}
+
+          <form onSubmit={handleOwnerLogin} className="space-y-4">
+            <div>
+              <label
+                htmlFor="owner-email"
+                className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1"
+              >
+                Owner Email
+              </label>
+              <input
+                id="owner-email"
+                type="email"
+                required
+                value={loginEmail}
+                onChange={(e) => setLoginEmail(e.target.value)}
+                placeholder="owner@example.com"
+                className="w-full rounded-md border border-slate-300 px-3.5 py-2.5 text-sm focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="owner-password"
+                className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1"
+              >
+                Password
+              </label>
+              <input
+                id="owner-password"
+                type="password"
+                required
+                value={loginPassword}
+                onChange={(e) => setLoginPassword(e.target.value)}
+                placeholder="Enter your password"
+                className="w-full rounded-md border border-slate-300 px-3.5 py-2.5 text-sm focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={loginSubmitting}
+              className="w-full rounded-md bg-amber-500 px-4 py-3 text-sm font-bold text-[#0f1419] hover:bg-amber-400 disabled:opacity-60 transition-colors cursor-pointer"
+            >
+              {loginSubmitting ? 'Signing In...' : 'Sign In to Dashboard'}
+            </button>
+          </form>
+
+          <button
+            type="button"
+            onClick={onBackToSite}
+            className="w-full inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#0f1419] pt-1 cursor-pointer"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            Back to Customer Website
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#f1f3f6]">
       {/* Owner Header Bar */}
@@ -362,6 +482,29 @@ export function OwnerDashboard({
               <Upload className="h-3.5 w-3.5" aria-hidden="true" />
               Import
             </button>
+            {isCloudEnabled && (
+              <>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await refreshCloudData();
+                    showToast('Synced latest data from cloud.');
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-emerald-400/40 bg-emerald-500/15 px-3 py-2.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 transition-colors cursor-pointer"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Sync
+                </button>
+                <button
+                  type="button"
+                  onClick={() => signOutOwner()}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-red-400/40 bg-red-500/15 px-3 py-2.5 text-xs font-semibold text-red-200 hover:bg-red-500/25 transition-colors cursor-pointer"
+                >
+                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                  Sign Out
+                </button>
+              </>
+            )}
             <input
               ref={importInputRef}
               type="file"
@@ -419,17 +562,37 @@ export function OwnerDashboard({
 
       {/* Main Content */}
       <div className="mx-auto max-w-7xl px-4 sm:px-6 py-8 space-y-6">
-        {/* Honest local storage notice */}
-        <div className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-xs sm:text-sm text-amber-950">
-          <Info className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" aria-hidden="true" />
-          <p>
-            <strong>Local Browser Workspace:</strong> Products, uploaded images, prices,
-            settings, and customer orders are saved in this browser&apos;s storage so everything
-            works immediately without a backend server. Use <strong>Export Backup</strong>{' '}
-            regularly. To sync across multiple customer phones online with real login security,
-            connect a database backend (e.g., Supabase or Firebase).
-          </p>
-        </div>
+        {/* Cloud Sync / Local Mode Status Notice */}
+        {isCloudEnabled ? (
+          <div className="flex items-start gap-3 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs sm:text-sm text-emerald-950">
+            <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" aria-hidden="true" />
+            <p>
+              <strong>Cloud Sync Active (Supabase):</strong> Signed in as{' '}
+              <strong>{session?.user?.email}</strong>. Items, uploaded images, prices,
+              phone/WhatsApp numbers, and customer orders sync live across all devices.
+            </p>
+          </div>
+        ) : (
+          <div className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-xs sm:text-sm text-amber-950">
+            <Info className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" aria-hidden="true" />
+            <p>
+              <strong>Local Mode (Supabase keys not yet added):</strong> To enable real
+              owner login and live syncing across all customer phones, run{' '}
+              <code className="rounded bg-amber-100 px-1 py-0.5 font-mono text-[11px]">
+                supabase/schema.sql
+              </code>{' '}
+              in Supabase and add{' '}
+              <code className="rounded bg-amber-100 px-1 py-0.5 font-mono text-[11px]">
+                VITE_SUPABASE_URL
+              </code>{' '}
+              and{' '}
+              <code className="rounded bg-amber-100 px-1 py-0.5 font-mono text-[11px]">
+                VITE_SUPABASE_ANON_KEY
+              </code>{' '}
+              in Render Environment Variables.
+            </p>
+          </div>
+        )}
 
         {storageWarning && (
           <div className="flex items-center justify-between gap-3 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-xs sm:text-sm text-red-800">
